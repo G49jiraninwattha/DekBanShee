@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <title>Personal Accountant</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    /* สไตล์ Pastel Glassmorphism */
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(135deg, #fbc2eb 0%, #a6c1ee 100%);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px;
+    }
+    .glass-container {
+      background: rgba(255, 255, 255, 0.25);
+      backdrop-filter: blur(15px);
+      -webkit-backdrop-filter: blur(15px);
+      border-radius: 20px;
+      border: 1px solid rgba(255, 255, 255, 0.4);
+      box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.2);
+      padding: 30px;
+      width: 100%;
+      max-width: 500px;
+      margin-bottom: 20px;
+    }
+    h2 { text-align: center; color: #333; }
+    .form-group { margin-bottom: 15px; }
+    label { display: block; margin-bottom: 5px; font-weight: bold; color: #444; }
+    input, select {
+      width: 100%;
+      padding: 10px;
+      border: none;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.6);
+      box-sizing: border-box;
+      outline: none;
+      font-size: 16px;
+    }
+    input:focus, select:focus { background: rgba(255, 255, 255, 0.9); }
+    button {
+      width: 100%;
+      padding: 12px;
+      border: none;
+      border-radius: 10px;
+      background: #7f91f3;
+      color: white;
+      font-size: 18px;
+      font-weight: bold;
+      cursor: pointer;
+      transition: background 0.3s;
+    }
+    button:hover { background: #6175e0; }
+    #status { text-align: center; margin-top: 10px; color: #2e7d32; font-weight: bold; }
+    .chart-container { position: relative; height: 300px; width: 100%; }
+  </style>
+</head>
+<body>
+
+  <div class="glass-container">
+    <h2>💸 บันทึกรายจ่าย</h2>
+    <form id="expenseForm">
+      <div class="form-group">
+        <label>ผู้จ่าย (Who)</label>
+        <select id="who" required>
+          <option value="Me">Me</option>
+          <option value="Partner">Partner</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>วันที่ (Date)</label>
+        <input type="date" id="date" required>
+      </div>
+      <div class="form-group">
+        <label>จำนวนเงิน (Spend)</label>
+        <input type="number" id="spend" placeholder="0.00" required>
+      </div>
+      <div class="form-group">
+        <label>หมวดหมู่ (Spend Type)</label>
+        <select id="type" required>
+          <option value="อาหาร">อาหาร (Food)</option>
+          <option value="เดินทาง">เดินทาง (Transport)</option>
+          <option value="ของใช้">ของใช้ (Shopping)</option>
+          <option value="บันเทิง">บันเทิง (Entertainment)</option>
+          <option value="อื่นๆ">อื่นๆ (Others)</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>สถานที่/รายละเอียด (Where)</label>
+        <input type="text" id="where" placeholder="เช่น 7-11, ร้านข้าวหน้าปากซอย" required>
+      </div>
+      <button type="button" onclick="submitData()">บันทึกข้อมูล</button>
+      <div id="status"></div>
+    </form>
+  </div>
+
+  <div class="glass-container">
+    <h2>📊 สรุปรายจ่ายเดือนนี้</h2>
+    <div class="chart-container">
+      <canvas id="myChart"></canvas>
+    </div>
+  </div>
+
+  <script>
+    // เซ็ตวันที่ปัจจุบันเป็นค่าเริ่มต้น
+    document.getElementById('date').valueAsDate = new Date();
+
+    // ฟังก์ชันส่งข้อมูลไปยัง Google Apps Script
+    function submitData() {
+      const btn = document.querySelector('button');
+      btn.innerText = "กำลังบันทึก...";
+      btn.disabled = true;
+
+      const data = {
+        who: document.getElementById('who').value,
+        date: document.getElementById('date').value,
+        spend: document.getElementById('spend').value,
+        type: document.getElementById('type').value,
+        where: document.getElementById('where').value
+      };
+
+      google.script.run
+        .withSuccessHandler(function(response) {
+          document.getElementById('status').innerText = response;
+          document.getElementById('spend').value = ''; // เคลียร์ช่องเงิน
+          document.getElementById('where').value = ''; // เคลียร์ช่องสถานที่
+          btn.innerText = "บันทึกข้อมูล";
+          btn.disabled = false;
+          setTimeout(() => document.getElementById('status').innerText = '', 3000);
+        })
+        .saveExpense(data);
+    }
+
+    // ส่วนของกราฟ (ตัวอย่าง Mockup เพื่อให้เห็นภาพ)
+    // ของจริงจะต้องรับข้อมูลจาก getDashboardData() มา Process ยอดรวมครับ
+    const ctx = document.getElementById('myChart');
+    new Chart(ctx, {
+      type: 'doughnut',
+      data: {
+        labels: ['อาหาร', 'เดินทาง', 'ของใช้', 'บันเทิง'],
+        datasets: [{
+          data: [3500, 1200, 800, 500],
+          backgroundColor: ['#ff9a9e', '#fecfef', '#a1c4fd', '#c2e9fb'],
+          borderWidth: 1
+        }]
+      },
+      options: { responsive: true, maintainAspectRatio: false }
+    });
+  </script>
+</body>
+</html>
