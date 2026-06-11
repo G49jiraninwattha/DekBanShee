@@ -2,6 +2,7 @@
 <html lang="th">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Personal Accountant</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <style>
@@ -27,10 +28,11 @@
       width: 100%;
       max-width: 500px;
       margin-bottom: 20px;
+      box-sizing: border-box;
     }
-    h2 { text-align: center; color: #333; }
+    h2 { text-align: center; color: #333; margin-top: 0; }
     .form-group { margin-bottom: 15px; }
-    label { display: block; margin-bottom: 5px; font-weight: bold; color: #444; }
+    label { display: block; margin-bottom: 5px; font-weight: bold; color: #444; font-size: 14px;}
     input, select {
       width: 100%;
       padding: 10px;
@@ -53,22 +55,27 @@
       font-weight: bold;
       cursor: pointer;
       transition: background 0.3s;
+      margin-top: 10px;
     }
     button:hover { background: #6175e0; }
+    button.danger { background: #ff7675; margin-top: 20px; }
+    button.danger:hover { background: #d63031; }
     #status { text-align: center; margin-top: 10px; color: #2e7d32; font-weight: bold; }
-    .chart-container { position: relative; height: 300px; width: 100%; }
+    .chart-container { position: relative; height: 250px; width: 100%; }
+    .history-list { margin-top: 20px; max-height: 150px; overflow-y: auto; font-size: 14px;}
+    .history-item { background: rgba(255,255,255,0.5); padding: 8px; margin-bottom: 5px; border-radius: 8px; display: flex; justify-content: space-between;}
   </style>
 </head>
 <body>
 
   <div class="glass-container">
-    <h2>💸 บันทึกรายจ่าย</h2>
+    <h2>💸 บันทึกรายจ่าย (Local)</h2>
     <form id="expenseForm">
       <div class="form-group">
         <label>ผู้จ่าย (Who)</label>
-        <select id="who" required>
-          <option value="Me">Me</option>
-          <option value="Partner">Partner</option>
+        <select id="who">
+          <option value="Me">ฉันเอง</option>
+          <option value="Partner">พาร์ทเนอร์</option>
         </select>
       </div>
       <div class="form-group">
@@ -81,75 +88,148 @@
       </div>
       <div class="form-group">
         <label>หมวดหมู่ (Spend Type)</label>
-        <select id="type" required>
-          <option value="อาหาร">อาหาร (Food)</option>
-          <option value="เดินทาง">เดินทาง (Transport)</option>
-          <option value="ของใช้">ของใช้ (Shopping)</option>
-          <option value="บันเทิง">บันเทิง (Entertainment)</option>
-          <option value="อื่นๆ">อื่นๆ (Others)</option>
+        <select id="type">
+          <option value="อาหาร">อาหาร</option>
+          <option value="เดินทาง">เดินทาง</option>
+          <option value="ของใช้">ของใช้</option>
+          <option value="บันเทิง">บันเทิง</option>
+          <option value="อื่นๆ">อื่นๆ</option>
         </select>
       </div>
       <div class="form-group">
         <label>สถานที่/รายละเอียด (Where)</label>
-        <input type="text" id="where" placeholder="เช่น 7-11, ร้านข้าวหน้าปากซอย" required>
+        <input type="text" id="where" placeholder="เช่น 7-11, ค่าเน็ต" required>
       </div>
-      <button type="button" onclick="submitData()">บันทึกข้อมูล</button>
+      <button type="button" onclick="saveData()">บันทึกข้อมูล</button>
       <div id="status"></div>
     </form>
   </div>
 
   <div class="glass-container">
-    <h2>📊 สรุปรายจ่ายเดือนนี้</h2>
+    <h2>📊 สรุปรายจ่ายรวม</h2>
     <div class="chart-container">
-      <canvas id="myChart"></canvas>
+      <canvas id="expenseChart"></canvas>
     </div>
+    
+    <div class="history-list" id="historyList">
+      </div>
+
+    <button class="danger" type="button" onclick="clearData()">ลบข้อมูลทั้งหมด</button>
   </div>
 
   <script>
-    // เซ็ตวันที่ปัจจุบันเป็นค่าเริ่มต้น
+    // เซ็ตวันที่ปัจจุบัน
     document.getElementById('date').valueAsDate = new Date();
+    let chartInstance = null;
 
-    // ฟังก์ชันส่งข้อมูลไปยัง Google Apps Script
-    function submitData() {
-      const btn = document.querySelector('button');
-      btn.innerText = "กำลังบันทึก...";
-      btn.disabled = true;
+    // โหลดข้อมูลจาก Local Storage เมื่อเปิดหน้าเว็บ
+    window.onload = function() {
+      updateDashboard();
+    };
 
-      const data = {
+    function saveData() {
+      const spendInput = document.getElementById('spend').value;
+      const whereInput = document.getElementById('where').value;
+
+      if (!spendInput || !whereInput) {
+        alert('กรุณากรอกจำนวนเงินและสถานที่ให้ครบถ้วนครับ');
+        return;
+      }
+
+      const expense = {
+        id: Date.now(),
         who: document.getElementById('who').value,
         date: document.getElementById('date').value,
-        spend: document.getElementById('spend').value,
+        spend: parseFloat(spendInput),
         type: document.getElementById('type').value,
-        where: document.getElementById('where').value
+        where: whereInput
       };
 
-      google.script.run
-        .withSuccessHandler(function(response) {
-          document.getElementById('status').innerText = response;
-          document.getElementById('spend').value = ''; // เคลียร์ช่องเงิน
-          document.getElementById('where').value = ''; // เคลียร์ช่องสถานที่
-          btn.innerText = "บันทึกข้อมูล";
-          btn.disabled = false;
-          setTimeout(() => document.getElementById('status').innerText = '', 3000);
-        })
-        .saveExpense(data);
+      // ดึงข้อมูลเก่ามา (ถ้ามี) แล้วเติมของใหม่เข้าไป
+      let expenses = JSON.parse(localStorage.getItem('myExpenses')) || [];
+      expenses.push(expense);
+      localStorage.setItem('myExpenses', JSON.stringify(expenses));
+
+      // เคลียร์ฟอร์ม
+      document.getElementById('spend').value = '';
+      document.getElementById('where').value = '';
+      
+      const statusDiv = document.getElementById('status');
+      statusDiv.innerText = 'บันทึกลง Local Storage สำเร็จ!';
+      setTimeout(() => statusDiv.innerText = '', 2000);
+
+      // อัปเดตกราฟและประวัติ
+      updateDashboard();
     }
 
-    // ส่วนของกราฟ (ตัวอย่าง Mockup เพื่อให้เห็นภาพ)
-    // ของจริงจะต้องรับข้อมูลจาก getDashboardData() มา Process ยอดรวมครับ
-    const ctx = document.getElementById('myChart');
-    new Chart(ctx, {
-      type: 'doughnut',
-      data: {
-        labels: ['อาหาร', 'เดินทาง', 'ของใช้', 'บันเทิง'],
-        datasets: [{
-          data: [3500, 1200, 800, 500],
-          backgroundColor: ['#ff9a9e', '#fecfef', '#a1c4fd', '#c2e9fb'],
-          borderWidth: 1
-        }]
-      },
-      options: { responsive: true, maintainAspectRatio: false }
-    });
+    function updateDashboard() {
+      const expenses = JSON.parse(localStorage.getItem('myExpenses')) || [];
+      const historyList = document.getElementById('historyList');
+      historyList.innerHTML = ''; // ล้างประวัติหน้าจอเพื่อเรนเดอร์ใหม่
+
+      if (expenses.length === 0) return;
+
+      // สร้างออบเจ็กต์เก็บผลรวมแต่ละหมวดหมู่
+      const typeTotals = {
+        'อาหาร': 0, 'เดินทาง': 0, 'ของใช้': 0, 'บันเทิง': 0, 'อื่นๆ': 0
+      };
+
+      // คำนวณยอดรวมและสร้างประวัติย่อๆ
+      [...expenses].reverse().forEach(exp => {
+        if(typeTotals[exp.type] !== undefined) {
+          typeTotals[exp.type] += exp.spend;
+        }
+        
+        // เพิ่มรายการลงประวัติ
+        const item = document.createElement('div');
+        item.className = 'history-item';
+        item.innerHTML = `<span><b>${exp.where}</b> (${exp.who})</span> <span>฿${exp.spend.toFixed(2)}</span>`;
+        historyList.appendChild(item);
+      });
+
+      // จัดเตรียมข้อมูลลงกราฟ
+      const labels = Object.keys(typeTotals);
+      const data = Object.values(typeTotals);
+
+      renderChart(labels, data);
+    }
+
+    function renderChart(labels, data) {
+      const ctx = document.getElementById('expenseChart').getContext('2d');
+      
+      // ลบกราฟเก่าทิ้งก่อนวาดใหม่ (ป้องกันการวาดซ้อนกัน)
+      if (chartInstance) {
+        chartInstance.destroy();
+      }
+
+      chartInstance = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels: labels,
+          datasets: [{
+            data: data,
+            backgroundColor: ['#ff9a9e', '#fecfef', '#a1c4fd', '#c2e9fb', '#e2e2e2'],
+            borderWidth: 1
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'right' }
+          }
+        }
+      });
+    }
+
+    function clearData() {
+      if (confirm('แน่ใจนะครับว่าจะลบข้อมูลทั้งหมด?')) {
+        localStorage.removeItem('myExpenses');
+        if (chartInstance) chartInstance.destroy();
+        document.getElementById('historyList').innerHTML = '';
+        alert('ล้างข้อมูลเรียบร้อยครับ');
+      }
+    }
   </script>
 </body>
 </html>
